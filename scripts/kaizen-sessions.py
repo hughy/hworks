@@ -165,6 +165,11 @@ def local_dir(root=ROOT):
 
 
 def load_env_files(root=ROOT):
+    def expand_default(match):
+        name, operator, default = match.groups()
+        value = os.environ.get(name)
+        return default if value is None or (operator == ":-" and value == "") else value
+
     for path in sorted(glob.glob(os.path.join(local_dir(root), "*.env"))):
         try:
             lines = open(path, errors="replace").read().splitlines()
@@ -177,6 +182,7 @@ def load_env_files(root=ROOT):
             val = m.group(2).strip()
             if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
                 val = val[1:-1]
+            val = re.sub(r"\$\{([A-Za-z_]\w*)(:-|-)((?:[^{}]|\$\{[A-Za-z_]\w*\})*)\}", expand_default, val)
             os.environ.setdefault(m.group(1), os.path.expanduser(os.path.expandvars(val)))
 
 

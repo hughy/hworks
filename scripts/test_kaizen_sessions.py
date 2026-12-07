@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "kaizen-sessions.py")
@@ -269,6 +270,43 @@ def linked_worktree(tmp):
 
 
 class LocalEnv(unittest.TestCase):
+    def test_shell_defaults(self):
+        cases = [
+            ("${CHOICE:-$HOME/audit.log}", None, "/example-home/audit.log"),
+            ("${CHOICE:-$HOME/audit.log}", "", "/example-home/audit.log"),
+            ("${CHOICE:-$HOME/audit.log}", "/chosen/audit.log", "/chosen/audit.log"),
+            ("${CHOICE-$HOME/audit.log}", None, "/example-home/audit.log"),
+            ("${CHOICE-$HOME/audit.log}", "", ""),
+            ("${CHOICE-$HOME/audit.log}", "/chosen/audit.log", "/chosen/audit.log"),
+            ("${CHOICE:-${HOME}/audit.log}", None, "/example-home/audit.log"),
+            ("${CHOICE:-${HOME}/audit.log}", "/chosen/audit.log", "/chosen/audit.log"),
+            ("${CHOICE:-}", None, ""),
+        ]
+        with tempfile.TemporaryDirectory() as local:
+            for expression, choice, expected in cases:
+                with self.subTest(expression=expression, choice=choice):
+                    env = {"HWORKS_LOCAL_DIR": local, "HOME": "/example-home"}
+                    if choice is not None:
+                        env["CHOICE"] = choice
+                    with open(os.path.join(local, "x.env"), "w") as f:
+                        f.write(f'HWORKS_TEST_LOCAL_ENV="{expression}"\n')
+                    with patch.dict(os.environ, env, clear=True):
+                        rs.load_env_files()
+                        self.assertEqual(os.environ["HWORKS_TEST_LOCAL_ENV"], expected)
+
+    def test_existing_values_and_simple_expansion(self):
+        with tempfile.TemporaryDirectory() as local:
+            with open(os.path.join(local, "x.env"), "w") as f:
+                f.write("export KEEP=from-file\nEMPTY=from-file\n"
+                        "QUOTED='literal value'\nBARE=$BASE/a\nBRACED=${BASE}/b\nTILDE=~/c\n")
+            env = {"HWORKS_LOCAL_DIR": local, "HOME": "/example-home", "BASE": "/base",
+                   "KEEP": "from-env", "EMPTY": ""}
+            with patch.dict(os.environ, env, clear=True):
+                rs.load_env_files()
+                self.assertEqual({k: os.environ[k] for k in ("KEEP", "EMPTY", "QUOTED", "BARE", "BRACED", "TILDE")},
+                                 {"KEEP": "from-env", "EMPTY": "", "QUOTED": "literal value",
+                                  "BARE": "/base/a", "BRACED": "/base/b", "TILDE": "/example-home/c"})
+
     def test_linked_worktree_reads_main_checkout_env(self):
         with tempfile.TemporaryDirectory() as tmp:
             main, wt = linked_worktree(tmp)
