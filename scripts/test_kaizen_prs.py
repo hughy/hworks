@@ -118,6 +118,54 @@ class KaizenPrs(unittest.TestCase):
         self.assertEqual(o["rows"][2]["opened_by"], None)
         self.assertEqual(o["unfetched"], [{"url": BAD, "opened_by": None, "other_sessions": ["m1.jsonl"]}])
 
+    def test_checks_use_latest_run(self):
+        for earlier, later, expected in [
+                ("CANCELLED", "SUCCESS", []), ("FAILURE", "SUCCESS", []),
+                ("SUCCESS", "FAILURE", ["build"])]:
+            old = {"name": "build", "status": "COMPLETED", "conclusion": earlier,
+                   "startedAt": "2026-10-01T10:00:00Z", "completedAt": "2026-10-01T10:30:00Z"}
+            new = {"name": "build", "status": "COMPLETED", "conclusion": later,
+                   "startedAt": "2026-10-01T11:00:00Z", "completedAt": "2026-10-01T11:30:00Z"}
+            for runs in ([old, new], [new, old]):
+                with self.subTest(earlier=earlier, later=later, runs=runs):
+                    row = kp.outcome({"statusCheckRollup": runs})
+                    self.assertEqual((row["failing_checks"], row["pending_checks"], row["rework"]),
+                                     (expected, [], len(expected)))
+
+    def test_cancelled_check_is_not_a_failure(self):
+        runs = [{"name": "build", "status": "COMPLETED", "conclusion": "CANCELLED"},
+                {"name": "lint", "status": "COMPLETED", "conclusion": "FAILURE"}]
+        row = kp.outcome({"statusCheckRollup": runs})
+        self.assertEqual((row["failing_checks"], row["pending_checks"], row["rework"]),
+                         (["lint"], [], 1))
+
+    def test_checks_timestamp_fallback_and_rollup_order(self):
+        cases = [
+            ([{"name": "build", "status": "IN_PROGRESS", "startedAt": "2026-10-01T11:00:00Z"},
+              {"name": "build", "status": "COMPLETED", "conclusion": "FAILURE",
+               "completedAt": "2026-10-01T10:00:00Z"}], ([], ["build"])),
+            ([{"name": "build", "status": "COMPLETED", "conclusion": "FAILURE",
+               "startedAt": "2026-10-01T11:00:00Z", "completedAt": "2026-10-01T11:30:00Z"},
+              {"name": "build", "status": "IN_PROGRESS", "startedAt": "2026-10-01T11:15:00Z"}],
+             (["build"], [])),
+            ([{"__typename": "StatusContext", "context": "deploy", "state": "ERROR",
+               "completedAt": "2026-10-01T10:00:00Z"},
+              {"context": "deploy", "state": "SUCCESS", "completedAt": "2026-10-01T11:00:00Z"},
+              {"context": "review", "state": "PENDING"}], ([], ["review"])),
+            ([{"name": "build", "conclusion": "FAILURE"},
+              {"name": "build", "conclusion": "SUCCESS"},
+              {"context": "deploy", "state": "SUCCESS"},
+              {"context": "deploy", "state": "ERROR"}], (["deploy"], [])),
+            ([{"name": "build", "conclusion": "SUCCESS", "completedAt": "2026-10-01T11:00:00Z"},
+              {"name": "build", "conclusion": "FAILURE", "completedAt": "2026-10-01T11:00:00Z"}],
+             (["build"], [])),
+            ([{"name": "build", "conclusion": "SUCCESS", "completedAt": "2026-10-01T11:00:00Z"},
+              {"name": "build", "conclusion": "FAILURE"}], (["build"], [])),
+        ]
+        for runs, expected in cases:
+            with self.subTest(runs=runs):
+                self.assertEqual(kp.checks(runs), expected)
+
     def test_rebased_replay_counts_once(self):
         with open(os.path.join(os.path.dirname(FAKE_GH), "pr-1.json")) as f:
             pr = json.load(f)
