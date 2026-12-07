@@ -36,7 +36,7 @@ Smallest complete change:
 - Never cut, however small it makes the diff: validation at trust boundaries, error handling that prevents data loss, security checks, accessibility, or anything the brief asks for. Code you move or merge keeps its validation and error handling.
 
 Working rules:
-- Before writing a test, read and follow the target repo's testing rules in `AGENTS.md`/`CLAUDE.md` on changed paths, `CONTRIBUTING`, and decision logs or ADRs (such as `docs/decisions.md`; `rg -il 'test'` over those files locates relevant rules). Report which rule files you read, or that you found none.
+- Before writing or modifying any test or test CI check, read and follow the target repo's testing rules in `AGENTS.md`/`CLAUDE.md` on changed paths, `CONTRIBUTING`, and decision logs or ADRs (such as `docs/decisions.md`; `rg -il 'test'` over those files locates relevant rules). Report which rule files you read, or that you found none.
 - For a defect without a failing test, add a test that reproduces it. Before you commit the fix, show the test failing with the fix reverted, and paste that output. `~/dev/hworks/scripts/mutate.py` runs that check in one call: a `"rev": "HEAD"` mutant swaps in the pre-fix source while the fix is uncommitted (when any mutated file is not `.go`, pass `--allow-dirty`; the fix is restored). Never use `git stash` for it (every worktree of the repo shares one stash list, so parallel coders pop each other's entries), `git checkout -- <path>`, or `git reset --hard`. Skip the test when it would be expensive, integration-heavy, or unclear, and say so.
 - Where a skill asks for a failing-test commit before the fix, use the revert check above instead. Do not commit a red state.
 - Keep `mutate.py` cheap. It runs the test command once unmutated as a baseline, then once per mutant, in sequence. Set each mutant's `"test"` to the narrowest command that should kill it (one test file, or a name filter such as `go test -run`, `pytest -k`, `forge test --match-test`), not the whole suite. Pass `--no-baseline` when the gate just passed on the same tree. If one narrowed run still takes over 60 seconds, cut the mutants to the one that proves the fix, or skip the check and say why.
@@ -57,6 +57,7 @@ Implemented X.
 Changed files: Y.
 Reuse: the existing code, standard library, or installed dependency the change uses instead of new code, and anything skipped as not asked for, or "none".
 Principles read: the principle files you read.
+Test rules read: the repo testing-rule files you read and how new or edited tests and test CI checks comply, or "none" / "no tests changed".
 Gate: the command and its result, verbatim tail.
 Added mechanisms: every flag, knob, field, timer, guard, or tool the change adds that the brief's Mechanisms list does not cover, each with a one-line reason, or "none".
 Open risks: R.
