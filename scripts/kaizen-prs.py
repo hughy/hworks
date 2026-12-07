@@ -103,7 +103,7 @@ IDLE_MINUTES = 30
 LEAD_MIN_TESTS = 20
 SMALL_PROD = 10
 BIG_TESTS = 50
-FAILING = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+FAILING = {"FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 PENDING = {"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"}
 
 
@@ -300,9 +300,18 @@ def login(x):
 
 
 def checks(rollup):
-    failing, pending = [], []
+    latest = {}
     for c in rollup or []:
         name = c.get("name") or c.get("context") or "?"
+        ts = ks.to_dt(c.get("completedAt")) or ks.to_dt(c.get("startedAt"))
+        if name in latest:
+            _, prev_ts = latest[name]
+            if ts and prev_ts and ts < prev_ts:
+                continue
+        # Rollup order breaks ties, including runs without comparable timestamps.
+        latest[name] = c, ts
+    failing, pending = [], []
+    for name, (c, _) in latest.items():
         if c.get("__typename") == "StatusContext" or "context" in c:
             st = c.get("state")
             (failing if st in FAILING else pending if st in PENDING else []).append(name)
