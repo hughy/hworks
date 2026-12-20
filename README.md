@@ -9,7 +9,11 @@ Personal preferences and a few repeatable tasks for coding agents. [Global guida
 | [disk-cleanup](skills/disk-cleanup/SKILL.md) | A preview of stale worktrees and caches, with optional removal |
 | [edit-prose](skills/edit-prose/SKILL.md) | Engineering prose in my style |
 | [handoff](skills/handoff/SKILL.md) | A private note and prompt for another session |
+| [hansei](skills/hansei/SKILL.md) | Private feedback on how you and the agent worked together |
+| [kaizen](skills/kaizen/SKILL.md) | Evidence from prior sessions for simplifying or fixing tools |
 | [prototype-pages](skills/prototype-pages/SKILL.md) | A local gallery of HTML variants |
+
+Run `$kaizen` or `$hansei` explicitly in Codex. Both use recent project sessions by default. You can name a time range or provide examples.
 
 ## Install
 
