@@ -6,7 +6,35 @@ import tempfile
 import unittest
 
 
-class InstallCodexTest(unittest.TestCase):
+class InstallTest(unittest.TestCase):
+    def test_pi_upgrade_removes_only_retired_hworks_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            root = home / "clone"
+            for path in ("scripts/install.sh", "global/AGENTS.md", "extensions/tmpdir-default.ts"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(Path(__file__).resolve().parents[1] / path, root / path)
+            (root / "skills").mkdir()
+            pi = home / ".pi/agent"
+            roles = pi / "agents/hworks"
+            extension = pi / "extensions/retired.ts"
+            foreign = pi / "extensions/other.ts"
+            for link, target in [(roles, root / "agents"), (extension, root / "extensions/retired.ts"),
+                                 (foreign, home / "other.ts")]:
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(target)
+            env = dict(os.environ, HOME=str(home), PI_CODING_AGENT_DIR=str(pi),
+                       PI_SETTINGS=str(pi / "settings.json"), HWORKS_TASKS_DIR=str(home / "tasks"))
+            install = ["bash", root / "scripts/install.sh"]
+            check = subprocess.run([*install, "--check"], env=env, capture_output=True, text=True)
+            self.assertIn("stale", check.stdout)
+            self.assertTrue(roles.is_symlink())
+            subprocess.run(install, env=env, check=True, capture_output=True)
+            self.assertFalse(roles.is_symlink())
+            self.assertFalse(extension.is_symlink())
+            self.assertTrue(foreign.is_symlink())
+            self.assertTrue((pi / "extensions/tmpdir-default.ts").is_file())
+
     def test_install_check_and_conflicts(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory).resolve()

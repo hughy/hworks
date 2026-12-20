@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
 # Set up hworks on this machine. Safe to rerun.
-# usage: install.sh [--profile <name>] [--amp] [--check] | install.sh --codex [--check]
-#   --codex           install only Codex guidance and local skills
-#   --amp             also link Amp guidance and machine-local skills
-#   --profile <name>  apply a model profile with models.sh after linking
-#   --check           report what is installed and what differs; change nothing
-#
-# Links global/AGENTS.md to the pi agent dir, ~/.claude/CLAUDE.md, and ~/.codex/AGENTS.md, links the agent
-# roles and every extensions/*.ts into the pi agent dir, adds skills/ to pi settings, and creates the
-# scratch root. A destination that is a real file is replaced only when its content is identical;
-# otherwise install reports it and leaves it alone.
+# usage: install.sh [--amp | --codex] [--check]
+# Default: pi skills and extensions, plus shared guidance for pi, Claude Code and Codex.
+# --amp also links Amp guidance and skills. --codex installs only Codex guidance and skills.
+# --check reports drift without changing files.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,19 +11,18 @@ pi=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 settings=${PI_SETTINGS:-$pi/settings.json}
 tasks=${HWORKS_TASKS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-tasks}
 
-check=0; profile=; amp=0; codex_only=0
+check=0; amp=0; codex_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) check=1; shift ;;
     --amp) amp=1; shift ;;
     --codex) codex_only=1; shift ;;
-    --profile) profile=${2:?--profile needs a name}; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-if [ "$codex_only" = 1 ] && { [ "$amp" = 1 ] || [ -n "$profile" ]; }; then
-  echo "--codex cannot be combined with --amp or --profile" >&2
+if [ "$codex_only" = 1 ] && [ "$amp" = 1 ]; then
+  echo "--codex cannot be combined with --amp" >&2
   exit 2
 fi
 
@@ -90,10 +83,6 @@ prune_links() {
   done
 }
 
-if [ "$root" != "$HOME/dev/hworks" ] && [ "$(resolved "$HOME/dev/hworks")" != "$root" ]; then
-  say warn "global/AGENTS.md refers to ~/dev/hworks; clone there or link ~/dev/hworks to $root"
-fi
-
 if [ "$codex_only" = 1 ]; then
   codex_home=${CODEX_HOME:-$HOME/.codex}
   link_codex "$root/global/AGENTS.md" "$codex_home/AGENTS.md"
@@ -135,7 +124,12 @@ if [ "$amp" = 1 ]; then
   done
   prune_links "$HOME/.config/amp/skills" skills
 fi
-link "$root/agents" "$pi/agents/hworks"
+roles="$pi/agents/hworks"
+if [ -L "$roles" ] && [ "$(readlink "$roles")" = "$root/agents" ]; then
+  if [ "$check" = 1 ]; then say stale "$roles"; status=1
+  else unlink "$roles"; say removed "$roles"
+  fi
+fi
 for ext in "$root"/extensions/*.ts; do
   [ -e "$ext" ] || continue
   link "$ext" "$pi/extensions/$(basename "$ext")"
@@ -175,6 +169,5 @@ if [ -f "$root/hoffice/scripts/install.sh" ] && { [ -z "$hoffice_home" ] || [ "$
   say note "hoffice setup is separate; run: $hoffice_install"
 fi
 
-if [ -n "$profile" ] && [ "$check" = 0 ]; then "$root/scripts/models.sh" "$profile"; fi
 if [ "$check" = 0 ] && [ "$status" = 0 ]; then echo "installed; run /reload in pi or start a new session"; fi
 exit "$status"
