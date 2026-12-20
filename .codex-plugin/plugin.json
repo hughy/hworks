@@ -1,6 +1,6 @@
 {
   "name": "hworks",
-  "description": "A personal agent layer: skills and review workflows. Agent roles load on pi only.",
+  "description": "Personal skills for engineering prose, handoffs, app verification, demos, prototypes and disk cleanup.",
   "author": { "name": "Hugh Cunningham" },
   "license": "MIT",
   "skills": "./skills/"
